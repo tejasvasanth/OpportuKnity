@@ -32,14 +32,15 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen
-        name="girlsfirst"
+        name="easyenglish"
         options={{
-          title: "Girls First",
+          title: "EasyEnglish",
           tabBarIcon: ({ color, size }) => (
             <AntDesign name="woman" size={size} color={color} />
           ),
         }}
       />
+      
       <Tabs.Screen
         name="career"
         options={{

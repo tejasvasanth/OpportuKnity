@@ -1,11 +1,63 @@
 // Database schema types for Supabase integration
 
-export interface Swipe {
+export interface Chat {
   id: string;
-  sponsor_id: string;
+  chat_id: string;
+  sender_id: string | null;
+  receiver_id: string | null;
+  message: string | null;
+  created_at: string | null;
+  amount_funded: number | null;
+}
+
+export interface Redemption {
+  id: string;
   student_id: string;
-  direction: 'left' | 'right';
-  created_at?: string;
+  reward_id: string | null;
+  timestamp: string | null;
+}
+
+export interface Reward {
+  id: string;
+  title: string;
+  type: string | null;
+  cost: number | null;
+  sponsor_id: string | null;
+  local_only: boolean | null;
+}
+
+export interface Sponsor {
+  id: string;
+  name: string;
+  password: string | null;
+}
+
+export interface Student {
+  id: string;
+  name: string;
+  attendance_pct: number | null;
+  marks_pct: number | null;
+  remedial_participation: boolean | null;
+  monthly_credits: number | null;
+  redeemed_this_month: number | null;
+  parent_id: string | null;
+  career_goal: string | null;
+  amount: number | null;
+  amount_required: number | null;
+  amount_received: number | null;
+  gender: string | null;
+  password: string | null;
+  email: string | null;
+  user_id?: string; // Optional for backward compatibility
+}
+
+// Legacy interfaces for backward compatibility
+export interface Swipe {
+  id: number;
+  sponsor_id: string;
+  student_id: string | null;
+  sponsor: boolean | null;
+  created_at: string | null;
 }
 
 export interface Match {
@@ -15,38 +67,14 @@ export interface Match {
   created_at: string;
 }
 
-export interface Message {
-  id: string;
-  chat_id: string;
-  sender_id: string;
-  receiver_id: string;
-  message: string;
-  created_at: string;
-  amount_funded?: number;
-}
+// Alias for Chat interface
+export interface Message extends Chat {}
 
 export interface ChatUser {
   id: string;
   name: string;
   avatar?: string;
   is_online?: boolean;
-}
-
-export interface Student {
-  id: string;
-  user_id: string; // References auth.users.id
-  name: string;
-  attendance_pct?: number;
-  marks_pct?: number;
-  remedial_participation?: boolean;
-  monthly_credits?: number;
-  redeemed_this_month?: number;
-  parent_id?: string;
-  career_goal?: string;
-  amount?: number;
-  amount_required?: number;
-  amount_received?: number;
-  gender?: string;
 }
 
 export interface ChatScreenProps {
@@ -63,7 +91,49 @@ export interface MessageBubbleProps {
 export interface Database {
   public: {
     Tables: {
-      swipes: {
+      Chat: {
+        Row: Chat;
+        Insert: Omit<Chat, 'id' | 'created_at'>;
+        Update: Partial<Omit<Chat, 'id'>>;
+      };
+      Redemptions: {
+        Row: Redemption;
+        Insert: Omit<Redemption, 'id' | 'timestamp'>;
+        Update: Partial<Omit<Redemption, 'id'>>;
+      };
+      Rewards: {
+        Row: Reward;
+        Insert: Omit<Reward, 'id'>;
+        Update: Partial<Omit<Reward, 'id'>>;
+      };
+      Sponsors: {
+        Row: Sponsor;
+        Insert: Omit<Sponsor, 'id'>;
+        Update: Partial<Omit<Sponsor, 'id'>>;
+      };
+      Students: {
+        Row: Student;
+        Insert: {
+          name: string;
+          user_id?: string;
+          email?: string | null;
+          password?: string | null;
+          attendance_pct?: number | null;
+          marks_pct?: number | null;
+          remedial_participation?: boolean | null;
+          monthly_credits?: number | null;
+          redeemed_this_month?: number | null;
+          parent_id?: string | null;
+          career_goal?: string | null;
+          amount?: number | null;
+          amount_required?: number | null;
+          amount_received?: number | null;
+          gender?: string | null;
+        };
+        Update: Partial<Student>;
+      };
+      // Legacy tables for backward compatibility
+      Swipe: {
         Row: Swipe;
         Insert: Omit<Swipe, 'id' | 'created_at'>;
         Update: Partial<Omit<Swipe, 'id'>>;
@@ -72,16 +142,6 @@ export interface Database {
         Row: Match;
         Insert: Omit<Match, 'id' | 'created_at'>;
         Update: Partial<Omit<Match, 'id'>>;
-      };
-      Chat: {
-        Row: Message;
-        Insert: Omit<Message, 'id' | 'created_at'>;
-        Update: Partial<Omit<Message, 'id'>>;
-      };
-      Students: {
-        Row: Student;
-        Insert: Omit<Student, 'id'>;
-        Update: Partial<Omit<Student, 'id' | 'user_id'>>;
       };
     };
   };

@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Student } from '../types/database';
-import { authService, supabase } from './supabase';
+import { authService, supabase } from './supabase.ts';
 
 interface AuthContextType {
   student: Student | null;
@@ -101,10 +101,10 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       
       setUser(result.user);
       setSession(result.session);
-      setStudent(result.profile);
+      setStudent((result as any).profile);
       
-      if (result.profile) {
-        await saveStudentToStorage(result.profile);
+      if ((result as any).profile) {
+        await saveStudentToStorage((result as any).profile);
       }
     } catch (error) {
       throw error;
@@ -120,10 +120,10 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       
       setUser(result.user);
       setSession(result.session);
-      setStudent(result.profile);
+      setStudent((result as any).profile);
       
-      if (result.profile) {
-        await saveStudentToStorage(result.profile);
+      if ((result as any).profile) {
+        await saveStudentToStorage((result as any).profile);
       }
     } catch (error) {
       throw error;
@@ -139,10 +139,10 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       
       setUser(result.user);
       setSession(result.session);
-      setStudent(result.profile);
+      setStudent((result as any).profile);
       
-      if (result.profile) {
-        await saveStudentToStorage(result.profile);
+      if ((result as any).profile) {
+        await saveStudentToStorage((result as any).profile);
       }
     } catch (error) {
       throw error;
@@ -168,7 +168,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       // Update student profile in Supabase
       const { data, error } = await supabase
         .from('Students')
-        .update(updates)
+        .update(updates as any)
         .eq('id', student.id)
         .select()
         .single();

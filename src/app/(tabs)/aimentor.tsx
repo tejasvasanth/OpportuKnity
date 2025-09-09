@@ -15,13 +15,13 @@ import {
 const { width, height } = Dimensions.get('window');
 
 const AIMenu = () => {
-  const [activeTab, setActiveTab] = useState('ask');
-  const [selectedLanguage, setSelectedLanguage] = useState('en');
-  const [question, setQuestion] = useState('');
-  const [interests, setInterests] = useState([]);
-  const [messages, setMessages] = useState([]);
-  const [dreamPathResult, setDreamPathResult] = useState(null);
-  const [isLoading, setIsLoading] = useState(false);
+  const [activeTab, setActiveTab] = useState<string>('ask');
+  const [selectedLanguage, setSelectedLanguage] = useState<string>('en');
+  const [question, setQuestion] = useState<string>('');
+  const [interests, setInterests] = useState<string[]>([]);
+  const [messages, setMessages] = useState<any[]>([]);
+  const [dreamPathResult, setDreamPathResult] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState<boolean>(false);
 
   const GEMINI_API_KEY = 'AIzaSyBU66oGdzHauNYahWTaFFJ_sKV7POibyGY';
 
@@ -839,12 +839,7 @@ const styles = StyleSheet.create({
     color: '#ffffff',
     fontSize: 18,
     fontWeight: 'bold',
-    textShadowColor: '#047857',
-    textShadowOffset: {
-      width: 1,
-      height: 1,
-    },
-    textShadowRadius: 2,
+    textShadow: '1px 1px 2px #047857',
   },
   resultContainer: {
     backgroundColor: '#FDF4FF',

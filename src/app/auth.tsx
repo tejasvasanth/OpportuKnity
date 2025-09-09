@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, Alert, StyleSheet, KeyboardAvoidingView, Platform } from 'react-native';
 import { router } from 'expo-router';
-import { useAuth } from '../lib/AuthContext';
+import { useAuth } from '../context/AuthContext';
 
 const AuthScreen: React.FC = () => {
   const { login, loginWithStudentId, signUp } = useAuth();

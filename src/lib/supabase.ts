@@ -3,7 +3,7 @@ import { Database } from '../types/database';
 
 // Supabase configuration with provided credentials
 const supabaseUrl = 'https://rtuxsfdroqdnhtagttmj.supabase.co';
-const supabaseAnonKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJ0dXhzZmRyb3Fkbmh0YWd0dG1qIiwicm9sZSI6ImFub24iLCJpYXQiOjE3MzU2NzE4NzAsImV4cCI6MjA1MTI0Nzg3MH0.MkAinQ_yxq2HqGfakMEREg_YguVKGX6wHhcQJvN-Yt8';
+const supabaseAnonKey = 'sb_publishable_MkAinQ_yxq2HqGfakMEREg_YguVKGX6';
 
 export const supabase = createClient<Database>(supabaseUrl, supabaseAnonKey, {
   auth: {
@@ -29,10 +29,10 @@ export const supabase = createClient<Database>(supabaseUrl, supabaseAnonKey, {
 
 // Helper functions for chat functionality
 export const chatService = {
-  // Get all matches for a student
-  async getMatches(studentId: string) {
+  // Get all swipes for a student
+  async getSwipesForStudent(studentId: string) {
     const { data, error } = await supabase
-      .from('matches')
+      .from('Swipe')
       .select('*')
       .eq('student_id', studentId)
       .order('created_at', { ascending: false });
@@ -78,7 +78,7 @@ export const chatService = {
     
     const { data, error } = await supabase
       .from('Chat')
-      .insert([messageData])
+      .insert(messageData as any)
       .select()
       .single();
     
@@ -89,7 +89,7 @@ export const chatService = {
   // Subscribe to new messages for real-time updates
   subscribeToMessages(chatId: string, callback: (message: Database['public']['Tables']['Chat']['Row']) => void) {
     return supabase
-      .channel(`chat:${chatId}`)
+      .channel(`messages:${chatId}`)
       .on(
         'postgres_changes',
         {
@@ -104,6 +104,227 @@ export const chatService = {
       )
       .subscribe();
   },
+
+  // Create a new swipe
+  async createSwipe(sponsorId: string, studentId: string | null, sponsor: boolean) {
+    const { data, error } = await supabase
+      .from('Swipe')
+      .insert({
+        sponsor_id: sponsorId,
+        student_id: studentId,
+        sponsor: sponsor,
+        created_at: new Date().toISOString()
+      })
+      .select()
+      .single();
+    
+    if (error) throw error;
+    return data;
+  },
+};
+
+// Rewards service
+export const rewardsService = {
+  // Get all rewards
+  async getAllRewards() {
+    const { data, error } = await supabase
+      .from('Rewards')
+      .select('*')
+      .order('cost', { ascending: true });
+    
+    if (error) throw error;
+    return data || [];
+  },
+
+  // Get rewards by sponsor
+  async getRewardsBySponsor(sponsorId: string) {
+    const { data, error } = await supabase
+      .from('Rewards')
+      .select('*')
+      .eq('sponsor_id', sponsorId)
+      .order('cost', { ascending: true });
+    
+    if (error) throw error;
+    return data || [];
+  },
+
+  // Create a new reward
+  async createReward(title: string, type: string | null, cost: number | null, sponsorId: string | null, localOnly: boolean | null) {
+    const { data, error } = await supabase
+      .from('Rewards')
+      .insert({
+        title,
+        type,
+        cost,
+        sponsor_id: sponsorId,
+        local_only: localOnly
+      })
+      .select()
+      .single();
+    
+    if (error) throw error;
+    return data;
+  },
+
+  // Update a reward
+  async updateReward(id: string, updates: Partial<Database['public']['Tables']['Rewards']['Update']>) {
+    const { data, error } = await supabase
+      .from('Rewards')
+      .update(updates)
+      .eq('id', id)
+      .select()
+      .single();
+    
+    if (error) throw error;
+    return data;
+  },
+
+  // Delete a reward
+  async deleteReward(id: string) {
+    const { error } = await supabase
+      .from('Rewards')
+      .delete()
+      .eq('id', id);
+    
+    if (error) throw error;
+    return true;
+  }
+};
+
+// Sponsors service
+export const sponsorsService = {
+  // Get all sponsors
+  async getAllSponsors() {
+    const { data, error } = await supabase
+      .from('Sponsors')
+      .select('*')
+      .order('name', { ascending: true });
+    
+    if (error) throw error;
+    return data || [];
+  },
+
+  // Get sponsor by ID
+  async getSponsorById(id: string) {
+    const { data, error } = await supabase
+      .from('Sponsors')
+      .select('*')
+      .eq('id', id)
+      .single();
+    
+    if (error) throw error;
+    return data;
+  },
+
+  // Create a new sponsor
+  async createSponsor(name: string, password: string | null) {
+    const { data, error } = await supabase
+      .from('Sponsors')
+      .insert({
+        name,
+        password
+      })
+      .select()
+      .single();
+    
+    if (error) throw error;
+    return data;
+  },
+
+  // Update sponsor
+  async updateSponsor(id: string, updates: Partial<Database['public']['Tables']['Sponsors']['Update']>) {
+    const { data, error } = await supabase
+      .from('Sponsors')
+      .update(updates)
+      .eq('id', id)
+      .select()
+      .single();
+    
+    if (error) throw error;
+    return data;
+  }
+};
+
+// Redemptions service
+export const redemptionsService = {
+  // Get all redemptions for a student
+  async getRedemptionsByStudent(studentId: string) {
+    const { data, error } = await supabase
+      .from('Redemptions')
+      .select('*, Rewards(*)')
+      .eq('student_id', studentId)
+      .order('timestamp', { ascending: false });
+    
+    if (error) throw error;
+    return data || [];
+  },
+
+  // Get all redemptions for a reward
+  async getRedemptionsByReward(rewardId: string) {
+    const { data, error } = await supabase
+      .from('Redemptions')
+      .select('*, Students(*)')
+      .eq('reward_id', rewardId)
+      .order('timestamp', { ascending: false });
+    
+    if (error) throw error;
+    return data || [];
+  },
+
+  // Create a new redemption
+  async createRedemption(studentId: string, rewardId: string | null) {
+    const { data, error } = await supabase
+      .from('Redemptions')
+      .insert({
+        student_id: studentId,
+        reward_id: rewardId,
+        timestamp: new Date().toISOString()
+      })
+      .select()
+      .single();
+    
+    if (error) throw error;
+    return data;
+  }
+};
+
+// Students service
+export const studentsService = {
+  // Get all students
+  async getAllStudents() {
+    const { data, error } = await supabase
+      .from('Students')
+      .select('*')
+      .order('name', { ascending: true });
+    
+    if (error) throw error;
+    return data || [];
+  },
+
+  // Get student by ID
+  async getStudentById(id: string) {
+    const { data, error } = await supabase
+      .from('Students')
+      .select('*')
+      .eq('id', id)
+      .single();
+    
+    if (error) throw error;
+    return data;
+  },
+
+  // Update student
+  async updateStudent(id: string, updates: Partial<Database['public']['Tables']['Students']['Update']>) {
+    const { data, error } = await supabase
+      .from('Students')
+      .update(updates)
+      .eq('id', id)
+      .select()
+      .single();
+    
+    if (error) throw error;
+    return data;
+  }
 };
 
 // Authentication service using Supabase Auth
@@ -137,23 +358,25 @@ export const authService = {
   // Sign in user with email and password (Supabase Auth)
   async signIn(email: string, password: string) {
     try {
-      const { data, error } = await supabase.auth.signInWithPassword({
-        email,
-        password,
-      });
+      // Authenticate directly against Students table
+      const { data: student, error } = await supabase
+        .from('Students')
+        .select('*')
+        .eq('email', email)
+        .eq('password', password)
+        .single();
 
-      if (error) {
-        console.error('Login error:', error.message);
+      if (error || !student) {
+        console.error('Login error: Invalid email or password');
         return null;
       }
 
-      // Get student profile
-      if (data.user) {
-        const profile = await this.getStudentByUserId(data.user.id);
-        return { user: data.user, session: data.session, profile };
-      }
-
-      return data;
+      // Return student data as both user and profile
+      return {
+        user: { id: student.id, email: student.email },
+        session: null, // No Supabase Auth session needed
+        profile: student
+      };
     } catch (error) {
       console.error('Login error:', error);
       return null;
@@ -163,33 +386,23 @@ export const authService = {
   // Sign in user with student ID and password (direct database lookup)
   async signInWithStudentId(studentId: string, password: string) {
     try {
-      // First, get the student record to find the associated email
-      const { data: student, error: studentError } = await supabase
+      // Authenticate directly against Students table using ID and password
+      const { data: student, error } = await supabase
         .from('Students')
         .select('*')
         .eq('id', studentId)
+        .eq('password', password)
         .single();
 
-      if (studentError || !student) {
-        console.error('Student not found:', studentError?.message);
+      if (error || !student) {
+        console.error('Login error: Invalid student ID or password');
         return null;
       }
 
-      // If student has user_id, try to sign in with Supabase Auth using email
-      if (student.user_id) {
-        // Get the user's email from auth.users
-        const { data: authUser, error: authError } = await supabase.auth.admin.getUserById(student.user_id);
-        
-        if (authUser?.user?.email) {
-          return await this.signIn(authUser.user.email, password);
-        }
-      }
-
-      // Fallback: For students without Supabase Auth, create a mock session
-      // This is a temporary solution - in production, all users should have proper auth
+      // Return student data as both user and profile
       return {
-        user: null,
-        session: null,
+        user: { id: student.id, email: student.email },
+        session: null, // No Supabase Auth session needed
         profile: student
       };
     } catch (error) {
@@ -203,19 +416,24 @@ export const authService = {
     try {
       const { data, error } = await supabase
         .from('Students')
-        .insert([{
+        .insert({
           user_id: userId,
           name: name,
+          email: email,
           // Add default values for other fields as needed
-          attendance_pct: 0,
-          marks_pct: 0,
-          remedial_participation: false,
-          monthly_credits: 0,
-          redeemed_this_month: 0,
-          amount: 0,
-          amount_required: 0,
-          amount_received: 0
-        }])
+          attendance_pct: null,
+          marks_pct: null,
+          remedial_participation: null,
+          monthly_credits: null,
+          redeemed_this_month: null,
+          amount: null,
+          amount_required: null,
+          amount_received: null,
+          parent_id: null,
+          career_goal: null,
+          gender: null,
+          password: null
+        } as any)
         .select()
         .single();
 
@@ -292,7 +510,7 @@ export const realtimeService = {
       .channel('student_swipes')
       .on(
         'postgres_changes',
-        { event: 'INSERT', schema: 'public', table: 'Swipes' },
+        { event: 'INSERT', schema: 'public', table: 'Swipe' },
         (payload) => {
           console.log('New swipe:', payload.new);
           callback(payload);
@@ -301,15 +519,15 @@ export const realtimeService = {
       .subscribe();
   },
 
-  // Subscribe to matches for real-time updates
-  subscribeToMatches(callback: (payload: any) => void) {
+  // Subscribe to swipes for real-time updates
+  subscribeToSwipeUpdates(callback: (payload: any) => void) {
     return supabase
-      .channel('student_matches')
+      .channel('swipe_updates')
       .on(
         'postgres_changes',
-        { event: 'INSERT', schema: 'public', table: 'matches' },
+        { event: 'INSERT', schema: 'public', table: 'Swipe' },
         (payload) => {
-          console.log('New match:', payload.new);
+          console.log('New swipe:', payload.new);
           callback(payload);
         }
       )
