@@ -11,13 +11,13 @@ import {
   Platform,
   ActivityIndicator,
   ScrollView,
+  Alert,
+  RefreshControl,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase, chatService } from '../../lib/supabase';
 import { Match, Message, ChatUser } from '../types/database';
-
-// Current student ID - this would come from authentication/props in real app
-const CURRENT_STUDENT_ID = '550e8400-e29b-41d4-a716-446655440000';
+import { useAuth } from '../../context/AuthContext';
 
 // Interface for chat data with Supabase integration
 interface ChatData {
@@ -27,7 +27,6 @@ interface ChatData {
   lastMessage: string;
   timestamp: string;
   unreadCount: number;
-  isOnline: boolean;
   messages: Array<{
     id: string;
     message: string;
@@ -59,13 +58,23 @@ const getInitials = (name: string) => {
   return name.split(' ').map(n => n[0]).join('').toUpperCase();
 };
 
-const ChatListScreen = ({ chats, onChatPress, searchQuery, onSearchChange, loading, error, onRetry }) => {
+interface ChatListScreenProps {
+  chats: ChatData[];
+  onChatPress: (chat: ChatData) => void;
+  searchQuery: string;
+  onSearchChange: (query: string) => void;
+  loading: boolean;
+  error: string | null;
+  onRetry?: () => void;
+}
+
+const ChatListScreen = ({ chats, onChatPress, searchQuery, onSearchChange, loading, error, onRetry }: ChatListScreenProps) => {
   const filteredChats = chats.filter(chat =>
     chat.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
     chat.lastMessage.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
-  const renderChatItem = ({ item }) => (
+  const renderChatItem = ({ item }: { item: ChatData }) => (
     <TouchableOpacity
       style={styles.chatItem}
       onPress={() => onChatPress(item)}
@@ -78,7 +87,6 @@ const ChatListScreen = ({ chats, onChatPress, searchQuery, onSearchChange, loadi
       <View style={styles.chatInfo}>
         <View style={styles.chatHeader}>
           <Text style={styles.chatName}>{item.name}</Text>
-          {item.isOnline && <View style={styles.onlineIndicator} />}
         </View>
         <Text style={styles.lastMessage} numberOfLines={2}>
           {item.lastMessage}
@@ -178,8 +186,18 @@ const ChatListScreen = ({ chats, onChatPress, searchQuery, onSearchChange, loadi
   );
 };
 
-const ChatScreen = ({ chat, onBack, onSendMessage, newMessage, setNewMessage }) => {
-  const scrollViewRef = useRef();
+interface ChatScreenProps {
+  chat: ChatData;
+  onBack: () => void;
+  onSendMessage: () => void;
+  newMessage: string;
+  setNewMessage: (message: string) => void;
+  sendingMessage: boolean;
+  messageError: string | null;
+}
+
+const ChatScreen = ({ chat, onBack, onSendMessage, newMessage, setNewMessage, sendingMessage, messageError }: ChatScreenProps) => {
+  const scrollViewRef = useRef<ScrollView>(null);
 
   useEffect(() => {
     // Auto-scroll to bottom when messages change
@@ -194,7 +212,7 @@ const ChatScreen = ({ chat, onBack, onSendMessage, newMessage, setNewMessage }) 
     }
   };
 
-  const renderMessage = (message) => (
+  const renderMessage = (message: ChatData['messages'][0]) => (
     <View
       key={message.id}
       style={[
@@ -202,13 +220,17 @@ const ChatScreen = ({ chat, onBack, onSendMessage, newMessage, setNewMessage }) 
         message.isSent ? styles.sentMessage : styles.receivedMessage
       ]}
     >
+      {/* Mentor label for received messages */}
+      {!message.isSent && (
+        <Text style={styles.mentorLabel}>Mentor</Text>
+      )}
       <View style={[
         styles.messageBubble,
-        message.isSent ? styles.sentBubble : styles.receivedBubble
+        message.isSent ? styles.sentBubble : styles.mentorBubble
       ]}>
         <Text style={[
           styles.messageText,
-          message.isSent ? styles.sentText : styles.receivedText
+          message.isSent ? styles.sentText : styles.mentorText
         ]}>
           {message.message}
         </Text>
@@ -220,11 +242,10 @@ const ChatScreen = ({ chat, onBack, onSendMessage, newMessage, setNewMessage }) 
         <View style={styles.messageFooter}>
           <Text style={[
             styles.messageTime,
-            message.isSent ? styles.sentTime : styles.receivedTime
+            message.isSent ? styles.sentTime : styles.mentorTime
           ]}>
             {message.timestamp}
           </Text>
-
         </View>
       </View>
     </View>
@@ -250,11 +271,17 @@ const ChatScreen = ({ chat, onBack, onSendMessage, newMessage, setNewMessage }) 
         
         <View style={styles.chatHeaderInfo}>
           <Text style={styles.chatHeaderName}>{chat.name}</Text>
-          <Text style={styles.chatHeaderStatus}>
-            {chat.isOnline ? 'online' : 'last seen recently'}
-          </Text>
         </View>
         
+        <View style={styles.chatHeaderActions}>
+          <TouchableOpacity
+            style={styles.actionButton}
+            onPress={() => {}} // Add refresh functionality here if needed
+            activeOpacity={0.7}
+          >
+            <Ionicons name="refresh" size={20} color="white" />
+          </TouchableOpacity>
+        </View>
 
       </View>
 
@@ -264,9 +291,23 @@ const ChatScreen = ({ chat, onBack, onSendMessage, newMessage, setNewMessage }) 
         style={styles.messagesContainer}
         showsVerticalScrollIndicator={false}
         onContentSizeChange={() => scrollViewRef.current?.scrollToEnd({ animated: true })}
+        refreshControl={
+          <RefreshControl
+            refreshing={false}
+            onRefresh={() => {}} // Can be connected to refresh functionality
+            tintColor="#25d366"
+          />
+        }
       >
         <View style={styles.messagesContent}>
-          {chat.messages.map(renderMessage)}
+          {chat.messages.length === 0 ? (
+            <View style={styles.emptyMessagesContainer}>
+              <Text style={styles.emptyMessagesText}>No messages yet</Text>
+              <Text style={styles.emptyMessagesSubtext}>Start the conversation!</Text>
+            </View>
+          ) : (
+            chat.messages.map(renderMessage)
+          )}
         </View>
       </ScrollView>
 
@@ -275,6 +316,11 @@ const ChatScreen = ({ chat, onBack, onSendMessage, newMessage, setNewMessage }) 
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={styles.inputContainer}
       >
+        {messageError && (
+          <View style={styles.errorContainer}>
+            <Text style={styles.errorText}>{messageError}</Text>
+          </View>
+        )}
         <View style={styles.inputArea}>
           <TextInput
             style={styles.messageInput}
@@ -284,17 +330,22 @@ const ChatScreen = ({ chat, onBack, onSendMessage, newMessage, setNewMessage }) 
             placeholderTextColor="#9CA3AF"
             multiline
             maxLength={500}
+            editable={!sendingMessage}
           />
           <TouchableOpacity
             style={[
               styles.sendButton,
-              { backgroundColor: newMessage.trim() ? '#25d366' : '#9CA3AF' }
+              { backgroundColor: (newMessage.trim() && !sendingMessage) ? '#25d366' : '#9CA3AF' }
             ]}
             onPress={handleSend}
-            disabled={!newMessage.trim()}
+            disabled={!newMessage.trim() || sendingMessage}
             activeOpacity={0.7}
           >
-            <Ionicons name="send" size={20} color="white" />
+            {sendingMessage ? (
+              <ActivityIndicator size={20} color="white" />
+            ) : (
+              <Ionicons name="send" size={20} color="white" />
+            )}
           </TouchableOpacity>
         </View>
       </KeyboardAvoidingView>
@@ -303,6 +354,7 @@ const ChatScreen = ({ chat, onBack, onSendMessage, newMessage, setNewMessage }) 
 };
 
 export default function ChatApp() {
+  const { user } = useAuth();
   const [view, setView] = useState('list'); // 'list' or 'chat'
   const [selectedChat, setSelectedChat] = useState<ChatData | null>(null);
   const [chats, setChats] = useState<ChatData[]>([]);
@@ -310,6 +362,9 @@ export default function ChatApp() {
   const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [sendingMessage, setSendingMessage] = useState(false);
+  const [messageError, setMessageError] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
 
   // Fetch chats and convert to chat format
   const fetchChats = async () => {
@@ -318,10 +373,10 @@ export default function ChatApp() {
       setError(null);
       
       // Get all chat messages for the current user
-      const allMessages = await chatService.getChatsForUser(CURRENT_STUDENT_ID);
+      const allMessages = await chatService.getChatsForUser(user?.id);
       
       // Group messages by chat_id
-      const chatGroups = allMessages.reduce((groups, message) => {
+      const chatGroups = allMessages.reduce((groups: Record<string, typeof allMessages>, message) => {
         const chatId = message.chat_id;
         if (!groups[chatId]) {
           groups[chatId] = [];
@@ -331,21 +386,38 @@ export default function ChatApp() {
       }, {} as Record<string, typeof allMessages>);
       
       // Convert grouped messages to chat format
-      const chatData = Object.entries(chatGroups).map(([chatId, messages]) => {
+      const chatData = await Promise.all(Object.entries(chatGroups).map(async ([chatId, messages]) => {
         // Sort messages by timestamp
         const sortedMessages = messages.sort((a, b) => 
           new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
         );
         
         // Get the other user (sponsor) - assume current user is receiver, sponsor is sender
-        const sponsorId = sortedMessages.find(msg => msg.sender_id !== CURRENT_STUDENT_ID)?.sender_id;
-        const sponsorName = sponsorId ? `Sponsor ${sponsorId.slice(0, 8)}` : 'Unknown Sponsor';
+        const sponsorId = sortedMessages.find(msg => msg.sender_id !== user?.id)?.sender_id;
+        
+        // Fetch sponsor name from Students table
+        let sponsorName = 'Mentor';
+        if (sponsorId) {
+          try {
+            const { data: sponsorData, error: sponsorError } = await supabase
+              .from('Students')
+              .select('name')
+              .eq('id', sponsorId)
+              .single();
+            
+            if (sponsorData && !sponsorError) {
+              sponsorName = sponsorData.name || 'Mentor';
+            }
+          } catch (err) {
+            console.log('Could not fetch sponsor name:', err);
+          }
+        }
         
         // Format messages
         const formattedMessages = sortedMessages.map(msg => ({
           id: msg.id,
           message: msg.message || '',
-          isSent: msg.sender_id === CURRENT_STUDENT_ID,
+          isSent: msg.sender_id === user?.id,
           timestamp: new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
           amount_funded: msg.amount_funded
         }));
@@ -364,12 +436,11 @@ export default function ChatApp() {
             ? formatTimestamp(sortedMessages[sortedMessages.length - 1].created_at)
             : '',
           unreadCount: 0, // You'd calculate this based on read status
-          isOnline: Math.random() > 0.5, // Random for demo - implement real presence
           messages: formattedMessages,
           match_id: chatId, // Using chat_id as match_id for compatibility
           sponsor_id: sponsorId || ''
         };
-      });
+      }));
       
       setChats(chatData);
     } catch (err) {
@@ -380,14 +451,11 @@ export default function ChatApp() {
     }
   };
 
-  // Load chats on component mount
-  useEffect(() => {
-    fetchChats();
-  }, []);
-
-  const handleChatPress = (chat) => {
+  // Clear message error when switching chats
+  const handleChatPress = (chat: ChatData) => {
     setSelectedChat(chat);
     setView('chat');
+    setMessageError(null); // Clear any previous message errors
     
     // Mark messages as read
     if (chat.unreadCount > 0) {
@@ -401,47 +469,192 @@ export default function ChatApp() {
     setView('list');
     setSelectedChat(null);
     setNewMessage('');
+    setMessageError(null); // Clear message errors when going back
+    setSendingMessage(false); // Reset sending state
+  };
+
+  // Load chats on component mount and set up real-time subscription
+  useEffect(() => {
+    if (user?.id) {
+      fetchChats();
+    }
+    
+    // Set up real-time subscription for new messages
+    let messageSubscription;
+    if (user?.id) {
+      messageSubscription = supabase
+        .channel('chat-messages')
+        .on(
+          'postgres_changes',
+          {
+            event: 'INSERT',
+            schema: 'public',
+            table: 'Chat',
+            filter: `receiver_id=eq.${user?.id}`,
+          },
+          (payload) => {
+            handleNewMessage(payload.new as Message);
+          }
+        )
+        .subscribe();
+    }
+
+    return () => {
+      if (messageSubscription) {
+        messageSubscription.unsubscribe();
+      }
+    };
+  }, [user?.id]);
+
+  // Handle incoming real-time messages
+  const handleNewMessage = (newMessage: Message) => {
+    const formattedMessage = {
+      id: newMessage.id,
+      message: newMessage.message || '',
+      isSent: false,
+      timestamp: new Date(newMessage.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      amount_funded: newMessage.amount_funded
+    };
+
+    // Update chats list
+    setChats(prev => {
+      const updatedChats = prev.map(chat => {
+        if (chat.id === newMessage.chat_id) {
+          return {
+            ...chat,
+            messages: [...chat.messages, formattedMessage],
+            lastMessage: formattedMessage.message,
+            timestamp: 'now',
+            unreadCount: chat.unreadCount + 1
+          };
+        }
+        return chat;
+      });
+      return updatedChats;
+    });
+
+    // Update selected chat if it's the active one
+    if (selectedChat && selectedChat.id === newMessage.chat_id) {
+      setSelectedChat(prev => prev ? {
+        ...prev,
+        messages: [...prev.messages, formattedMessage],
+        lastMessage: formattedMessage.message,
+        timestamp: 'now'
+      } : null);
+    }
   };
 
   const handleSendMessage = async () => {
-    if (!newMessage.trim() || !selectedChat) return;
+    if (!newMessage.trim() || !selectedChat || sendingMessage || !user?.id) return;
+
+    setSendingMessage(true);
+    setMessageError(null);
+    const messageText = newMessage.trim();
+    
+    // Optimistically add message to UI
+    const optimisticMessage = {
+      id: `temp-${Date.now()}`,
+      message: messageText,
+      isSent: true,
+      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    };
+
+    const updatedChat = {
+      ...selectedChat,
+      messages: [...selectedChat.messages, optimisticMessage],
+      lastMessage: optimisticMessage.message,
+      timestamp: 'now'
+    };
+
+    setSelectedChat(updatedChat);
+    setChats(prev => prev.map(chat => 
+      chat.id === selectedChat.id ? updatedChat : chat
+    ));
+    setNewMessage('');
 
     try {
       // Send message to Supabase
-      await chatService.sendMessage(
+      const sentMessage = await chatService.sendMessage(
         selectedChat.id,
-        CURRENT_STUDENT_ID,
+        user?.id,
         selectedChat.sponsor_id,
-        newMessage.trim()
+        messageText
       );
       
-      // Add message to local state immediately for better UX
-      const message = {
-        id: Date.now().toString(),
-        message: newMessage.trim(),
+      // Replace optimistic message with real message
+      const realMessage = {
+        id: sentMessage.id,
+        message: sentMessage.message || '',
         isSent: true,
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        timestamp: new Date(sentMessage.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        amount_funded: sentMessage.amount_funded
       };
 
-      // Update the selected chat's messages
+      const finalChat = {
+        ...selectedChat,
+        messages: [...selectedChat.messages.slice(0, -1), realMessage],
+        lastMessage: realMessage.message,
+        timestamp: formatTimestamp(sentMessage.created_at)
+      };
+
+      setSelectedChat(finalChat);
+      setChats(prev => prev.map(chat => 
+        chat.id === selectedChat.id ? finalChat : chat
+      ));
+
+    } catch (err) {
+      console.error('Error sending message:', err);
+      setMessageError('Failed to send message. Please try again.');
+      
+      // Remove optimistic message on error
+      const revertedChat = {
+        ...selectedChat,
+        messages: selectedChat.messages.slice(0, -1),
+        lastMessage: selectedChat.messages.length > 1 ? selectedChat.messages[selectedChat.messages.length - 2].message : '',
+        timestamp: selectedChat.messages.length > 1 ? selectedChat.messages[selectedChat.messages.length - 2].timestamp : ''
+      };
+      
+      setSelectedChat(revertedChat);
+      setChats(prev => prev.map(chat => 
+        chat.id === selectedChat.id ? revertedChat : chat
+      ));
+      
+      // Restore message text
+      setNewMessage(messageText);
+    } finally {
+      setSendingMessage(false);
+    }
+  };
+
+  // Refresh messages for current chat
+  const refreshMessages = async () => {
+    if (!selectedChat || refreshing) return;
+    
+    setRefreshing(true);
+    try {
+      const messages = await chatService.getMessages(selectedChat.id);
+      const formattedMessages = messages.map(msg => ({
+        id: msg.id,
+        message: msg.message || '',
+        isSent: msg.sender_id === user?.id,
+        timestamp: new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        amount_funded: msg.amount_funded
+      }));
+      
       const updatedChat = {
         ...selectedChat,
-        messages: [...selectedChat.messages, message],
-        lastMessage: message.message,
-        timestamp: 'now'
+        messages: formattedMessages
       };
-
-      setSelectedChat(updatedChat);
       
-      // Update chats list
+      setSelectedChat(updatedChat);
       setChats(prev => prev.map(chat => 
         chat.id === selectedChat.id ? updatedChat : chat
       ));
-
-      setNewMessage('');
     } catch (err) {
-      console.error('Error sending message:', err);
-      // You might want to show an error toast here
+      console.error('Error refreshing messages:', err);
+      setMessageError('Failed to refresh messages.');
+    } finally {
+      setRefreshing(false);
     }
   };
 
@@ -461,11 +674,13 @@ export default function ChatApp() {
 
   return (
     <ChatScreen
-      chat={selectedChat}
+      chat={selectedChat!}
       onBack={handleBackPress}
       onSendMessage={handleSendMessage}
       newMessage={newMessage}
       setNewMessage={setNewMessage}
+      sendingMessage={sendingMessage}
+      messageError={messageError}
     />
   );
 }
@@ -576,13 +791,7 @@ const styles = {
     fontWeight: '600',
     color: '#1f2937',
   },
-  onlineIndicator: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: '#10b981',
-    marginLeft: 8,
-  },
+
   lastMessage: {
     fontSize: 14,
     color: '#6b7280',
@@ -716,10 +925,7 @@ const styles = {
     fontWeight: '600',
     color: 'white',
   },
-  chatHeaderStatus: {
-    fontSize: 12,
-    color: 'rgba(255,255,255,0.8)',
-  },
+
   chatHeaderActions: {
     flexDirection: 'row',
   },
@@ -765,6 +971,12 @@ const styles = {
     backgroundColor: 'white',
     borderBottomLeftRadius: 2,
   },
+  mentorBubble: {
+    backgroundColor: '#f0f9ff',
+    borderBottomLeftRadius: 2,
+    borderLeftWidth: 3,
+    borderLeftColor: '#3b82f6',
+  },
   messageText: {
     fontSize: 14,
     lineHeight: 20,
@@ -774,6 +986,10 @@ const styles = {
   },
   receivedText: {
     color: '#333',
+  },
+  mentorText: {
+    color: '#1e40af',
+    fontWeight: '500',
   },
   messageFooter: {
     flexDirection: 'row',
@@ -790,6 +1006,47 @@ const styles = {
   },
   receivedTime: {
     color: '#667781',
+  },
+  mentorTime: {
+    color: '#3b82f6',
+  },
+  mentorLabel: {
+    fontSize: 12,
+    color: '#3b82f6',
+    fontWeight: '600',
+    marginBottom: 4,
+    marginLeft: 8,
+  },
+  errorContainer: {
+    backgroundColor: '#fef2f2',
+    borderLeftWidth: 4,
+    borderLeftColor: '#ef4444',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    marginHorizontal: 16,
+    marginTop: 8,
+    borderRadius: 4,
+  },
+  errorText: {
+    color: '#dc2626',
+    fontSize: 14,
+    fontWeight: '500',
+  },
+  emptyMessagesContainer: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 60,
+  },
+  emptyMessagesText: {
+    fontSize: 18,
+    fontWeight: '600',
+    color: '#6b7280',
+    marginBottom: 8,
+  },
+  emptyMessagesSubtext: {
+    fontSize: 14,
+    color: '#9ca3af',
   },
   
   // Input Styles

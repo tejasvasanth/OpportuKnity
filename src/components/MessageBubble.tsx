@@ -34,7 +34,7 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({
             isCurrentUser ? 'text-white' : 'text-gray-800'
           }`}
         >
-          {message.content}
+          {message.message}
         </Text>
         
         <Text 

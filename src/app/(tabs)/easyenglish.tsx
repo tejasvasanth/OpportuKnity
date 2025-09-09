@@ -535,7 +535,7 @@ Please provide a helpful, simple response in 2-3 sentences using basic English. 
     return (
       <SafeAreaView style={styles.container}>
         <Animated.View style={[styles.levelContainer, { opacity: fadeAnim }]}>
-          <Text style={styles.mainTitle}>🌟 English Learning Journey</Text>
+          <Text style={styles.mainTitle}>🌟 EasyEnglish</Text>
           <Text style={styles.subtitle}>Choose your level and start learning!</Text>
           
           <ScrollView showsVerticalScrollIndicator={false}>

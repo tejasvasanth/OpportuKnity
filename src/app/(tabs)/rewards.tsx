@@ -16,19 +16,14 @@ import {
   Platform,
   StatusBar,
 } from 'react-native';
-import { createClient } from '@supabase/supabase-js';
+import { supabase } from '../../lib/supabase';
+import { useAuth } from '../../context/AuthContext';
 
 const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
 
-// ---------------------- Supabase Setup ----------------------
-const supabase = createClient(
-  'https://rtuxsfdroqdnhtagttmj.supabase.co',
-  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJ0dXhzZmRyb3Fkbmh0YWd0dG1qIiwicm9sZSI6ImFub24iLCJpYXQiOjE3MzEzMTI4ODAsImV4cCI6MjA0Njg4ODg4MH0.MkAinQ_yxq2HqGfakMEREg_YguVKGX6cZXmYRNgtyZQ'
-);
-
 // ---------------------- Types ----------------------
 interface Student {
-  id: number;
+  id: string;
   name: string;
   attendance_pct: number;
   marks_pct: number;
@@ -37,7 +32,6 @@ interface Student {
   redeemed_this_month: number;
   gender: string;
   career_goal?: string;
-  password?: string;
   total_credits_earned?: number;
   level?: number;
 }
@@ -55,10 +49,9 @@ interface Reward {
 }
 
 interface Redemption {
-  id: number;
+  id: string;
   reward: Reward;
-  redeemed_at: string;
-  status?: string;
+  timestamp: string;
 }
 
 interface Achievement {
@@ -80,7 +73,13 @@ interface Goal {
 }
 
 // ---------------------- Enhanced Components ----------------------
-const AnimatedCard = ({ children, style = {}, delay = 0 }) => {
+interface AnimatedCardProps {
+  children: React.ReactNode;
+  style?: object;
+  delay?: number;
+}
+
+const AnimatedCard = ({ children, style = {}, delay = 0 }: AnimatedCardProps) => {
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const scaleAnim = useRef(new Animated.Value(0.9)).current;
 
@@ -116,7 +115,14 @@ const AnimatedCard = ({ children, style = {}, delay = 0 }) => {
   );
 };
 
-const ProgressBar = ({ value, color = '#6366F1', height = 8, animated = true }) => {
+interface ProgressBarProps {
+  value: number;
+  color?: string;
+  height?: number;
+  animated?: boolean;
+}
+
+const ProgressBar = ({ value, color = '#6366F1', height = 8, animated = true }: ProgressBarProps) => {
   const animatedWidth = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
@@ -147,12 +153,27 @@ const ProgressBar = ({ value, color = '#6366F1', height = 8, animated = true }) 
   );
 };
 
-const Badge = ({ label, color = '#10B981', icon = '🏆' }) => (
+interface BadgeProps {
+  label: string;
+  color?: string;
+  icon?: string;
+}
+
+const Badge = ({ label, color = '#10B981', icon = '🏆' }: BadgeProps) => (
   <View style={[styles.badge, { backgroundColor: `${color}20`, borderColor: color }]}>
     <Text style={styles.badgeIcon}>{icon}</Text>
     <Text style={[styles.badgeText, { color }]}>{label}</Text>
   </View>
 );
+
+interface GradientButtonProps {
+  title: string;
+  onPress: () => void;
+  disabled?: boolean;
+  colors?: string[];
+  style?: object;
+  icon?: string | null;
+}
 
 const GradientButton = ({
   title,
@@ -161,7 +182,7 @@ const GradientButton = ({
   colors = ['#6366F1', '#8B5CF6'],
   style = {},
   icon = null,
-}) => {
+}: GradientButtonProps) => {
   const scaleAnim = useRef(new Animated.Value(1)).current;
 
   const handlePressIn = () => {
@@ -207,6 +228,7 @@ const GradientButton = ({
 
 // ---------------------- Main Component ----------------------
 const RewardsDashboard = () => {
+  const { student: currentStudent } = useAuth();
   const [activeTab, setActiveTab] = useState('progress');
   const [student, setStudent] = useState<Student | null>(null);
   const [rewards, setRewards] = useState<Reward[]>([]);
@@ -233,13 +255,17 @@ const RewardsDashboard = () => {
   const fetchData = async () => {
     try {
       setLoading(true);
-      const studentId = 1; // This should come from auth context
+      
+      if (!currentStudent?.id) {
+        console.error('No authenticated student found');
+        return;
+      }
 
       // Fetch student data
       const { data: studentData, error: studentError } = await supabase
-        .from('students')
+        .from('Students')
         .select('*')
-        .eq('id', studentId)
+        .eq('id', currentStudent.id)
         .single();
 
       if (studentError) {
@@ -253,47 +279,46 @@ const RewardsDashboard = () => {
 
       // Fetch rewards
       const { data: rewardsData, error: rewardsError } = await supabase
-        .from('rewards')
+        .from('Rewards')
         .select('*')
         .order('cost', { ascending: true });
 
       if (rewardsError) {
         console.error('Supabase rewards error:', rewardsError);
       } else if (rewardsData) {
-        setRewards(rewardsData);
+        setRewards(rewardsData as Reward[]);
       }
 
       // Fetch redemptions
       const { data: redeemedData, error: redeemedError } = await supabase
-        .from('redemptions')
+        .from('Redemptions')
         .select(`
           id,
-          redeemed_at,
-          status,
-          reward:rewards(*)
+          timestamp,
+          reward:Rewards(*)
         `)
-        .eq('student_id', studentId)
-        .order('redeemed_at', { ascending: false })
+        .eq('student_id', currentStudent.id)
+        .order('timestamp', { ascending: false })
         .limit(10);
 
       if (redeemedError) {
         console.error('Supabase redeemed error:', redeemedError);
         setRedeemed([]);
       } else if (redeemedData) {
-        setRedeemed(redeemedData);
+        setRedeemed(redeemedData as Redemption[]);
       }
       
       // Fetch goals
       const { data: goalsData, error: goalsError } = await supabase
         .from('goals')
         .select('*')
-        .eq('student_id', studentId);
+        .eq('student_id', currentStudent.id);
 
       if (goalsError) {
         console.error('Supabase goals error:', goalsError);
         setGoals([]);
       } else if (goalsData) {
-        setGoals(goalsData);
+        setGoals(goalsData as Goal[]);
       }
 
       if (studentData) {
@@ -311,7 +336,7 @@ const RewardsDashboard = () => {
     }
   };
 
-  const generateAchievements = (studentData: any) => {
+  const generateAchievements = (studentData: Student) => {
     const achievementsList: Achievement[] = [
       {
         id: '1',
@@ -396,16 +421,15 @@ const RewardsDashboard = () => {
           onPress: async () => {
             try {
               for (const reward of cart) {
-                await supabase.from('redemptions').insert({
+                await supabase.from('Redemptions').insert({
                   student_id: student.id,
                   reward_id: reward.id,
-                  status: 'pending',
                 });
               }
 
               const newCredits = credits - totalCost;
               await supabase
-                .from('students')
+                .from('Students')
                 .update({ 
                   monthly_credits: newCredits,
                   redeemed_this_month: (student.redeemed_this_month || 0) + totalCost 
@@ -709,15 +733,15 @@ const RewardsDashboard = () => {
               <View style={styles.historyContent}>
                 <Text style={styles.historyTitle}>{item.reward?.title || 'Unknown'}</Text>
                 <Text style={styles.historyDate}>
-                  {new Date(item.redeemed_at).toLocaleDateString()}
+                  {new Date(item.timestamp).toLocaleDateString()}
                 </Text>
               </View>
               <View style={[
                 styles.historyStatus,
-                { backgroundColor: item.status === 'delivered' ? COLORS.success : COLORS.warning }
+                { backgroundColor: COLORS.success }
               ]}>
                 <Text style={styles.historyStatusText}>
-                  {item.status || 'Pending'}
+                  Redeemed
                 </Text>
               </View>
             </View>
