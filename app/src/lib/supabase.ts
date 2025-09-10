@@ -1,9 +1,9 @@
 import { createClient } from '@supabase/supabase-js';
 import { Database } from '../types/database';
 
-// Supabase configuration with provided credentials
-const supabaseUrl = 'https://rtuxsfdroqdnhtagttmj.supabase.co';
-const supabaseAnonKey = 'sb_publishable_MkAinQ_yxq2HqGfakMEREg_YguVKGX6';
+// Supabase configuration from environment variables
+const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://rtuxsfdroqdnhtagttmj.supabase.co';
+const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'sb_publishable_MkAinQ_yxq2HqGfakMEREg_YguVKGX6';
 
 export const supabase = createClient<Database>(supabaseUrl, supabaseAnonKey, {
   auth: {

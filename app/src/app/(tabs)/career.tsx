@@ -34,8 +34,11 @@ interface CareerPathway {
 }
 
 const Career: React.FC = () => {
+<<<<<<< HEAD
 
 
+=======
+>>>>>>> 5d6bca02880f62cdd4e8f93a141552a8a4ade2b0
   const [currentStatus, setCurrentStatus] = useState('');
   const [careerDream, setCareerDream] = useState('');
   const [location, setLocation] = useState('');
@@ -629,4 +632,8 @@ const styles = StyleSheet.create({
   },
 });
 
+<<<<<<< HEAD
 export default Career;
+=======
+export default Career;
+>>>>>>> 5d6bca02880f62cdd4e8f93a141552a8a4ade2b0
